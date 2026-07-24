@@ -1,22 +1,22 @@
 import os
 
+import anthropic
 import streamlit as st
-from openai import OpenAI
+
+MODEL = "claude-opus-4-8"
 
 # Show title and description.
 st.title("💬 Chatbot")
 st.write(
-    "This is a simple chatbot powered by Groq's free-tier Llama 3 API. "
+    "This is a simple chatbot powered by the Claude API. "
     "No API key needed from you — it's configured in the app's deployment secrets."
 )
 
-groq_api_key = os.getenv("GROQ_API_KEY")
-if not groq_api_key:
-    st.error("Missing GROQ_API_KEY. Add it in the app's Streamlit Cloud secrets.")
+anthropic_api_key = os.getenv("ANTHROPIC_API_KEY")
+if not anthropic_api_key:
+    st.error("Missing ANTHROPIC_API_KEY. Add it in the app's Streamlit Cloud secrets.")
 else:
-
-    # Groq exposes an OpenAI-compatible endpoint, so the OpenAI SDK works unchanged.
-    client = OpenAI(api_key=groq_api_key, base_url="https://api.groq.com/openai/v1")
+    client = anthropic.Anthropic(api_key=anthropic_api_key)
 
     # Create a session state variable to store the chat messages. This ensures that the
     # messages persist across reruns.
@@ -37,18 +37,15 @@ else:
         with st.chat_message("user"):
             st.markdown(prompt)
 
-        # Generate a response using the Groq API.
-        stream = client.chat.completions.create(
-            model="llama-3.1-8b-instant",
-            messages=[
-                {"role": m["role"], "content": m["content"]}
-                for m in st.session_state.messages
-            ],
-            stream=True,
-        )
-
-        # Stream the response to the chat using `st.write_stream`, then store it in
-        # session state.
+        # Generate a response using the Claude API, streaming it into the chat.
         with st.chat_message("assistant"):
-            response = st.write_stream(stream)
+            with client.messages.stream(
+                model=MODEL,
+                max_tokens=1024,
+                messages=[
+                    {"role": m["role"], "content": m["content"]}
+                    for m in st.session_state.messages
+                ],
+            ) as stream:
+                response = st.write_stream(stream.text_stream)
         st.session_state.messages.append({"role": "assistant", "content": response})
